@@ -1,0 +1,223 @@
+---
+title: "CSP 571 Project EDA"
+output: pdf_document
+date: "2026-11-19"
+---
+
+Importing the data:
+
+```{r}
+beijing <- read.csv("~/Downloads/cleaned_daily_PRSA_Changping(in).csv")
+san_diego <- read.csv("~/Downloads/cleaned_daily_SanDiego(in).csv")
+```
+
+Summary Stats for PM2.5 (response)
+```{r}
+summary(beijing$PM2.5)
+summary(san_diego$PM2.5)
+```
+Assuming both data sets have the same PM2.5 units:
+
+-Higher average PM2.5 in Changping (70.164 vs 9.000)
+
+-Changpings median value (52.625) is also much larger than San Diegos (8.760)
+
+-Changpings max value(433.458) is again much larger than San Diegos (38.414)
+
+-Might be right skewed 
+
+-This is not surprising given that at the beginning of our data, Beijing was known as one of the most air polluted cities on Earth
+
+-China's "war on pollution" began in 2013
+
+-San Diego is located on the Pacific ocean making its PM2.5 levels stay much more stable year round whereas winter temperature inversions in Beijing can trap pollutants near the ground (which might significantly increase PM2.5 concentrations)
+
+
+Standard Deviations 
+```{r}
+sd(beijing$PM2.5)
+sd(san_diego$PM2.5)
+```
+Changping has a much larger sd (60.75868) than San Diego (3.287834)
+
+
+Visualizations:
+
+
+Combine the data:
+```{r}
+pm_data <- data.frame(
+  PM2.5 = c(beijing$PM2.5, san_diego$PM2.5),
+  City = c(rep("Changping", nrow(beijing)),rep("San Diego", nrow(san_diego))))
+```
+
+Boxplot comparing the PM2.5 distributions:
+
+```{r}
+boxplot(
+  PM2.5 ~ City,
+  data = pm_data,
+  main = "Daily PM2.5 Concentrations: Changping vs San Diego",
+  xlab = "City",
+  ylab = "PM2.5 Concentration",
+  col = c("lightgreen", "lightblue")
+)
+```
+
+Kinda hard to read the inital box plot so here is the log scale version
+
+```{r}
+boxplot(
+  PM2.5 ~ City,
+  data = pm_data,
+  log = "y",
+  main = "Daily PM2.5 Concentrations by City",
+  xlab = "City",
+  ylab = "PM2.5 Concentration (log scale)",
+  col = c("lightgreen", "lightblue")
+)
+```
+
+Histograms for individual for each city: 
+
+```{r}
+hist(
+  beijing$PM2.5,
+  main = "PM2.5 Distribution in Changping",
+  xlab = "PM2.5 Concentration (ug/m^3)",
+  col = "lightgreen",
+  breaks = 30
+)
+
+```
+```{r}
+hist(
+  san_diego$PM2.5,
+  main = "PM2.5 Distribution in San Diego",
+  xlab = "PM2.5 Concentration (ug/m^3)",
+  col = "lightblue",
+  breaks = 30
+)
+
+```
+
+-*Difference in scale: the x-axis i the Changping histogram is 10x wider than San Diego's
+
+-The Changping histogram is very heavily right-skewed with the most common range being ~20-40 ug/m^3. It is also much more spread out than San Diego, and obviously has more high PM2.5 level days
+
+-San Diego histogram is more bell shaped (with a slight right-skew). The most common range is 8-9ug/m^3.
+
+-Changping has greater variation in concentration
+
+
+Summary stats for the predictors:
+```{r}
+summary(beijing[, c("NO2", "CO", "O3", "TEMP", "PRES", "DEWP", "WSPM")])
+
+summary(san_diego[, c("NO2", "CO", "O3", "TEMP", "PRES", "DEWP", "WSPM")])
+
+
+```
+
+NO2: Changping has much higher average NO2 concentrations 
+
+CO: Changping also has a much higher average CO concentration 
+
+O3: San Diego has a slighly higher average O3 (56.98 vs 61.7)
+
+Temp: San Diego has a higher average temp 
+
+Pressure: Changping has higher atmospheric pressure 
+
+Dew Point: San Diego has a much higher average dew point
+
+Wind Speed: Bejing has a slighly higher average wind speed
+
+Correlations of predictors with PM2.5
+```{r}
+variables <- c("PM2.5","NO2", "CO", "O3", "TEMP",
+               "PRES", "DEWP", "WSPM")
+
+beijing_cor <- cor(beijing[, variables], use = "pairwise.complete.obs")
+
+san_diego_cor <- cor(san_diego[, variables], use = "pairwise.complete.obs")
+
+round(beijing_cor["PM2.5", ], 4)
+round(san_diego_cor["PM2.5", ], 4)
+```
+For Changping: 
+
+-NO2: strong positive correlation with PM2.5 (0.7374)
+
+-CO: Also strong positive 
+
+-Wind: negative correlation 
+
+-The other variables have weak correlations with PM2.5
+
+For San Diego 
+
+-CO has the strongest positive correlation with PM2.5 (0.2094) but it's still relatively weak compared to the Changping correlations.
+
+-Wind soeed has the strongest negative correlation (-0.3070)
+
+
+Preliminary Feature Screening
+
+Scatterplots - Changping  
+
+(Using the strongest correlations)
+
+```{r}
+plot(beijing$CO, beijing$PM2.5,
+     main = "Changping: PM2.5 vs CO",
+     xlab = "CO (ug/m^3)", ylab = "PM2.5 (ug/m^3)",
+     col = "darkgreen")
+
+plot(beijing$NO2, beijing$PM2.5,
+     main = "Changping: PM2.5 vs NO2",
+     xlab = "NO2 (ug/m^3)", ylab = "PM2.5 (ug/m^3)",
+     col = "darkgreen")
+
+plot(beijing$WSPM, beijing$PM2.5,
+     main = "Changping: PM2.5 vs Wind Speed",
+     xlab = "Wind Speed (m/s)", ylab = "PM2.5 (ug/m^3)",
+     col = "darkgreen")
+
+```
+- PM2.5 vs CO: Strong positive linear association -> higher CO tends to coincide with high PM2.5 
+
+- PM2.5 vs NO2: Also strong positive association
+
+- PM2.5 vs WSPM: Negative correlation, maybe nonlinear pattern
+
+
+
+CO and NO2 are both associated with combustion and traffic emissions, their correlations suggest that they may be usefull indicators of pollution. Higher wind speeds can clear out pollutants, which explains its negative association.
+
+
+
+Scatterplots - San Diego 
+
+```{r}
+plot(san_diego$CO, san_diego$PM2.5,
+     main = "San Diego: PM2.5 vs CO",
+     xlab = "CO (ug/m^3)", ylab = "PM2.5 (ug/m^3)",
+     col = "darkblue")
+
+plot(san_diego$NO2, san_diego$PM2.5,
+     main = "San Diego: PM2.5 vs NO2",
+     xlab = "NO2 (ug/m^3)", ylab = "PM2.5 (ug/m^3)",
+     col = "darkblue")
+
+plot(san_diego$WSPM, san_diego$PM2.5,
+     main = "San Diego: PM2.5 vs Wind Speed",
+     xlab = "Wind Speed (m/s)", ylab = "PM2.5 (ug/m^3)",
+     col = "darkblue")
+```
+-Weak positive association for PM2.5 vs CO and PM2.5 vs NO2
+
+-PM2.5 vs WSPM: moderate negative association, higher wind speeds correspond to lower PM2.5
+
+
+Overall, the correlation results suggest thaat the predictors may function different in different cities.
