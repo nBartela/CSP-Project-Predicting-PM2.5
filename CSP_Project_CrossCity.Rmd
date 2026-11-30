@@ -1,0 +1,88 @@
+---
+title: "CSP 571 Project Cross City Testing"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+```
+
+Run the models first because we reuse them here
+
+```{r run-models, results="hide", fig.show="hide"}
+cleaned_daily_PRSA_Changping <- read.csv("cleaned_daily_PRSA_Changping.csv")
+cleaned_daily_SanDiego       <- read.csv("cleaned_daily_SanDiego.csv")
+source("CSP_Project_Models Updated.R")
+```
+
+Train on 1 city then test on another cities test year for May 2016 to Feb 2107
+
+```{r raw}
+raw <- rbind(
+  test_metrics(sandiego_test$PM2.5, predict(beijing.lm_weather, sandiego_test),
+               "Trained on Changping: weather-only", "San Diego"),
+  test_metrics(sandiego_test$PM2.5, predict(beijing.lm_wp, sandiego_test),
+               "Trained on Changping: weather + lag", "San Diego"),
+  test_metrics(beijing_test$PM2.5, predict(SD.lm_weather, beijing_test),
+               "Trained on San Diego: weather-only", "Changping"),
+  test_metrics(beijing_test$PM2.5, predict(SD.lm_wp, beijing_test),
+               "Trained on San Diego: weather + lag", "Changping"))
+knitr::kable(raw, digits = 3)
+```
+
+-Neither direction work as they are now and changping -> San diego is way worse than if we just predicted the mean that R2_test is roughly -218 to -854
+
+-The Changping model predicted a Changping level PM2.5 of roughly 50 to 90 for a city that is usually roughly 9
+
+-For San Diego to Changping it underpredicted with an R2_test of almost 0
+
+Since the cities don't have similar PM2.5 levels we can standarize each city with its own training mean and st then test them again which would better check if the relationship would transfer even though the levels don't
+
+
+
+```{r standardize}
+vars <- all.vars(f_wp)   # PM2.5 and all predictors
+
+b_mean  <- colMeans(beijing_train[vars]);  b_sd  <- apply(beijing_train[vars], 2, sd)
+sd_mean <- colMeans(sandiego_train[vars]); sd_sd <- apply(sandiego_train[vars], 2, sd)
+
+beijing_train_z  <- beijing_train;  beijing_train_z[vars]  <- scale(beijing_train[vars],  b_mean,  b_sd)
+beijing_test_z   <- beijing_test;   beijing_test_z[vars]   <- scale(beijing_test[vars],   b_mean,  b_sd)
+sandiego_train_z <- sandiego_train; sandiego_train_z[vars] <- scale(sandiego_train[vars], sd_mean, sd_sd)
+sandiego_test_z  <- sandiego_test;  sandiego_test_z[vars]  <- scale(sandiego_test[vars],  sd_mean, sd_sd)
+
+beijing.lm_z <- lm(f_wp, data = beijing_train_z)
+SD.lm_z      <- lm(f_wp, data = sandiego_train_z)
+
+std <- rbind(
+  test_metrics(beijing_test_z$PM2.5,  predict(beijing.lm_z, beijing_test_z),  "Changping -> Changping", "Changping"),
+  test_metrics(sandiego_test_z$PM2.5, predict(beijing.lm_z, sandiego_test_z), "Changping -> San Diego", "San Diego"),
+  test_metrics(sandiego_test_z$PM2.5, predict(SD.lm_z, sandiego_test_z),      "San Diego -> San Diego", "San Diego"),
+  test_metrics(beijing_test_z$PM2.5,  predict(SD.lm_z, beijing_test_z),       "San Diego -> Changping", "Changping"))
+knitr::kable(std[, c("Model", "R2_test")], digits = 3)
+```
+
+-San Diego -> Changpin now explains 39% of Changpins variation whiel Changpings own model still gets 56%
+
+-Changping -> San Diego is still worse than the mean of -0.27
+
+-This mean that the transfer only works one way
+
+Standardized coefficients for each city which is the effect of a 1 sd change on PM2.5:
+
+```{r coefs}
+knitr::kable(cbind(Changping = coef(beijing.lm_z), `San Diego` = coef(SD.lm_z))[-1, ], digits = 3)
+```
+
+-Both cities share yesterday's PM2.5 of 0.45 vs 0.56 and wind speeds of -0.25 vs -0.27
+
+-Changping depends largely on temperature of -0.89 vs -0.15 and dew points of 0.43 vs 0.09 which doesn't matter much in San Diego and that is why the Changping model failed in San Diego
+
+```{r plot}
+barplot(std$R2_test, names.arg = c("CP->CP", "CP->SD", "SD->SD", "SD->CP"),
+        col = c("grey", "tomato", "grey", "steelblue"), ylim = c(-0.5, 1),
+        main = "Test R2, standardized (weather + lag model)", ylab = "Test R2")
+abline(h = 0)
+```
+
+Overall a Pm2.5 model isn't able to be moved between cities as we currenly have it becuase yesterday's pollution and wind speed work the same way in both cities, but the levels and local weather effects don't so a model would need to be refit for each of the cities 
