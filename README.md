@@ -32,8 +32,9 @@ Next, to evaluate the models we split the data into training and testing periods
 **Tools**
 
 Packages in R used
-* Glmnet
-* 
+* glmnet
+* rsample
+* dplyr
 
 
 **Authors**
